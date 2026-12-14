@@ -1,0 +1,22 @@
+[project]
+name = "fonlume-3-demo"
+version = "1.0.0"
+description = "Local voice and writing demo for Fonlume 3 on Apple Silicon"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp>=3.11,<4",
+    "huggingface-hub==2.7.0",
+    "mlx==0.32.5",
+    "mlx-audio[stt]==0.6.10",
+    "mlx-lm==0.32.2",
+    "numpy==2.5.5",
+    "safetensors==0.8.0",
+    "scipy==1.18.1",
+    "sounddevice==0.5.6",
+    "soundfile==0.14.0",
+    "transformers==5.27.1",
+]
+[tool.uv]
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]
+[tool.ruff]
+line-length = 96

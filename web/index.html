@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Fonlume 3 · Estúdio de voz</title>
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="studio.css" />
+    <script type="module" src="/studio.js"></script>
+  </head>
+  <body>
+    <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="globe" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.5" />
+        <ellipse cx="12" cy="12" rx="4.5" ry="9.5" />
+        <path d="M2.5 12h19" />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="question" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9.4" />
+        <path d="M9 9c.4-4.2 7-3.4 6.3.7-.3 1.8-3.3 2.1-3.3 4M12 17h.01" />
+      </symbol>
+      <symbol id="mic" viewBox="0 0 24 24">
+        <rect x="8.5" y="2" width="7" height="12.5" rx="3.5" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" />
+      </symbol>
+      <symbol id="stop" viewBox="0 0 24 24">
+        <rect x="5" y="5" rx="2" width="14" height="14" fill="currentColor" />
+      </symbol>
+      <symbol id="enter" viewBox="0 0 24 24">
+        <path d="M20 5v8a2 2 0 0 1-2 2H4m5-5-5 5 5 5" />
+      </symbol>
+      <symbol id="uploadMark" viewBox="0 0 24 24">
+        <path
+          d="M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"
+        />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path
+          d="M6.5 4.8c0-.9.8-1.3 1.6-.8l11.2 7.1a1 1 0 0 1 0 1.8L8.1 20c-.8.5-1.6.1-1.6-.8Z"
+          fill="currentColor"
+          stroke="none"
+        />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24">
+        <path d="M8 5v14M16 5v14" stroke-width="4" />
+      </symbol>
+      <symbol id="sound" viewBox="0 0 24 24">
+        <path
+          d="M3 10v4M7.5 6v12M12 2.5v19M16.5 7v10M21 10v4"
+          stroke-width="2.2"
+        />
+      </symbol>
+      <symbol id="spark" viewBox="0 0 24 24">
+        <path
+          d="M10 5c1.1 6.6 2.3 7.7 8.8 8.8C12.3 15 11.1 16 10 22.5 8.9 16 7.7 15 1.2 13.8 7.7 12.7 8.9 11.6 10 5Z"
+          fill="currentColor"
+          stroke-width="1"
+        />
+        <path d="M18.5 1v7M15 4.5h7" />
+      </symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="3" />
+        <path
+          d="M15.5 5V4a1.5 1.5 0 0 0-1.5-1.5H5a2.5 2.5 0 0 0-2.5 2.5v9A1.5 1.5 0 0 0 4 15.5h1"
+        />
+      </symbol>
+      <symbol id="check" viewBox="0 0 24 24">
+        <path d="m4 12 5 5L20 6" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M5 19 19 5M6 5h13v13" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="4.5" y="10.5" width="15" height="11" rx="3" />
+        <path d="M8 10.5v-4a4 4 0 0 1 8 0v4m-4 4v3" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M6 18 18 6" />
+      </symbol>
+      <symbol id="layers" viewBox="0 0 24 24">
+        <path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5" />
+      </symbol>
+    </svg>
+    <div class="shell">
+      <header>
+        <div class="brand">
+          <img src="mark.svg" alt="" />Fonlume <span>3</span>
+        </div>
+        <div class="top-tools">
+          <span class="chip"
+            ><i id="light"></i><span id="engine">Conectando</span></span
+          >
+          <button id="locale" class="bare" aria-label="English">EN</button>
+          <button id="help" class="icon" aria-label="Ajuda">
+            <svg><use href="#question" /></svg>
+          </button>
+        </div>
+      </header>
+      <main>
+        <h1 class="sr">Fonlume 3</h1>
+        <section id="stage" class="stage">
+          <canvas id="wave" aria-hidden="true"></canvas>
+          <div class="stage-top">
+            <div class="monitor">
+              <i></i><span id="status" role="status">Preparando modelos</span>
+            </div>
+            <label class="select"
+              ><svg><use href="#globe" /></svg
+              ><select id="language" aria-label="Idioma da fala">
+                <option value="auto" data-t="auto">Automático</option>
+                <option value="pt">Português</option>
+                <option value="en">English</option></select
+              ><svg><use href="#down" /></svg
+            ></label>
+          </div>
+          <div class="stage-bottom">
+            <div class="time">
+              <button
+                class="icon"
+                id="replay"
+                hidden
+                aria-label="Reproduzir áudio"
+              >
+                <svg><use href="#play" /></svg>
+              </button>
+              <span id="elapsed">00:00</span><span id="max">/ 00:35</span>
+              <span id="speed" hidden></span>
+            </div>
+            <div class="actions">
+              <input
+                type="file"
+                id="file"
+                accept="audio/*,.wav,.mp3,.m4a,.flac"
+                hidden
+              />
+              <button class="secondary" id="upload" disabled>
+                <svg><use href="#uploadMark" /></svg
+                ><span data-t="upload">Importar áudio</span>
+              </button>
+              <button class="primary" id="record" disabled>
+                <svg><use href="#mic" /></svg><span id="action">Preparando</span
+                ><kbd
+                  >Enter <svg><use href="#enter" /></svg
+                ></kbd>
+              </button>
+              <button class="secondary" id="example" disabled>
+                <svg><use href="#play" /></svg
+                ><span data-t="example">Testar exemplo</span>
+              </button>
+            </div>
+            <div id="progress"><div></div></div>
+          </div>
+        </section>
+        <div id="notice" role="alert" hidden></div>
+        <div id="panels" class="panels"></div>
+        <template id="panel">
+          <section class="panel">
+            <div class="panel-top">
+              <span class="badge"
+                ><svg><use /></svg
+              ></span>
+              <h2></h2>
+              <span class="latency"></span
+              ><button class="icon copy" disabled>
+                <svg><use href="#copy" /></svg>
+              </button>
+            </div>
+            <div class="content"><p></p></div>
+            <button class="map" disabled>
+              <div class="map-head">
+                <svg><use href="#layers" /></svg><strong></strong>
+                <span class="weights"></span
+                ><svg class="arrow"><use href="#arrow" /></svg>
+              </div>
+              <canvas></canvas>
+              <div class="map-foot">
+                <span class="layer-label"></span><span class="count"></span>
+              </div>
+            </button>
+          </section>
+        </template>
+      </main>
+      <footer>
+        <span
+          ><svg><use href="#lock" /></svg
+          ><span data-t="privacy">Áudio e texto ficam neste Mac</span></span
+        >
+        <button id="clear" class="bare" data-t="clear" disabled>
+          Limpar sessão
+        </button>
+      </footer>
+    </div>
+    <dialog id="explorer">
+      <form method="dialog">
+        <button class="icon close" aria-label="Fechar">
+          <svg><use href="#close" /></svg>
+        </button>
+      </form>
+      <div class="kicker" id="adapter"></div>
+      <h2 data-t="weightsTitle">Pesos do adaptador</h2>
+      <div id="controls">
+        <label
+          ><span data-t="layer">Camada</span
+          ><select id="layer"></select
+        ></label>
+        <label
+          ><span data-t="projection">Projeção</span
+          ><select id="projection">
+            <option value="q">Q</option>
+            <option value="v">V</option>
+          </select></label
+        >
+        <label
+          ><span data-t="matrix">Matriz</span
+          ><select id="factor">
+            <option value="a">A</option>
+            <option value="b">B</option>
+          </select></label
+        >
+      </div>
+      <div id="matrixInfo"></div>
+      <canvas id="matrix" tabindex="0" aria-label="Mapa de pesos"></canvas>
+      <div id="matrixValue"></div>
+      <p data-t="explain"></p>
+    </dialog>
+    <dialog id="guide">
+      <form method="dialog">
+        <button class="icon close" aria-label="Fechar">
+          <svg><use href="#close" /></svg>
+        </button>
+      </form>
+      <div class="kicker">Fonlume 3</div>
+      <h2 data-t="helpTitle">Como usar</h2>
+      <p data-t="keys"></p>
+      <p data-t="micro"></p>
+      <p data-t="modelInfo"></p>
+      <p data-t="advice"></p>
+    </dialog>
+  </body>
+</html>

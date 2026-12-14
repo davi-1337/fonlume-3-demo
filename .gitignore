@@ -1,0 +1,12 @@
+.DS_Store
+.venv/
+.cache/
+.local/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.safetensors
+*.wav
+*.aiff
+*.log
+.[e]nv*

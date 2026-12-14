@@ -1,0 +1,118 @@
+{
+  "speech": {
+    "repo": "mlx-community/cohere-transcribe-2.0-6bit",
+    "revision": "5084d9c8cb806833dbd92568fb333dfb12a4c49a",
+    "files": {
+      "alignment_tokenizer/tokenizer.json": {
+        "size": 1639617,
+        "sha256": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"
+      },
+      "alignment_tokenizer/tokenizer_config.json": {
+        "size": 269,
+        "sha256": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"
+      },
+      "chat_template.jinja": {
+        "size": 1921,
+        "sha256": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"
+      },
+      "config.json": {
+        "size": 2424,
+        "sha256": "c51ecb2c4277eda94f6ecd3c07703331261585325ad7fabaec45eb4a61ec7032"
+      },
+      "generation_config.json": {
+        "size": 250,
+        "sha256": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+      },
+      "model.safetensors": {
+        "size": 2095739688,
+        "sha256": "dcf851bfeab9fdba574b3427e75620da818b1ad3d6f56a2392b1c75f98dc6ba1"
+      },
+      "model.safetensors.index.json": {
+        "size": 238569,
+        "sha256": "a49d8574958637cc0d0979a9ccf0adddc786f0d9e9d51a829ce001f2100fc69c"
+      },
+      "processor_config.json": {
+        "size": 1187,
+        "sha256": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+      },
+      "special_tokens_map.json": {
+        "size": 4086,
+        "sha256": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"
+      },
+      "tokenizer.json": {
+        "size": 1816684,
+        "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+      },
+      "tokenizer_config.json": {
+        "size": 4238,
+        "sha256": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+      }
+    }
+  },
+  "editor": {
+    "repo": "Xylolabs/Nanbeige4.3-3B-MLX-4bit",
+    "revision": "ba34e6093c3b7342174bc1d9d10bb2f40cfec095",
+    "files": {
+      "added_tokens.json": {
+        "size": 174,
+        "sha256": "9e3b127a27647df2c353cc1e5500826f7cdbe8bd15a458e368bba8422e9719cf"
+      },
+      "config.json": {
+        "size": 35904,
+        "sha256": "6c8b85bfa566022441312d2339c618b310f2668146cc581596f85529bec158ff"
+      },
+      "generation_config.json": {
+        "size": 187,
+        "sha256": "68c690ce23efb6caae30c006ff3c1efd826297ff1df4338c04f7ac6f685d8746"
+      },
+      "special_tokens_map.json": {
+        "size": 623,
+        "sha256": "b718fce2b7a8940ffeddc1e67f3b092cc0d13ac885c63a021528786f8c4cf6c0"
+      },
+      "tokenizer.json": {
+        "size": 18450976,
+        "sha256": "a002676e923776f5a59d21320d667920e732000f7762fb72e6be6e911790e060"
+      },
+      "tokenizer.model": {
+        "size": 2782298,
+        "sha256": "fb41d04798b714520a9b075727b0226538b7330254299062742c50ec8374bc36"
+      },
+      "tokenizer_config.json": {
+        "size": 544,
+        "sha256": "13dca70e89fe4d3e03d0ddde6c7750edb2726278675275d421a720be8bfba1b7"
+      },
+      "model.safetensors": {
+        "size": 2489539448,
+        "sha256": "eeb0a2025adaa154bc4afcb72fa576fcf9d48017b9cc8a253c994fee0142a37e"
+      },
+      "model.safetensors.index.json": {
+        "size": 34018,
+        "sha256": "b285b97f280727073bd59790fc53edfca7f93e44a8ec12779fcafee60d8688e8"
+      }
+    }
+  },
+  "s8": {
+    "repo": "davia1337/Fonlume-3-Field-2B",
+    "revision": "733b830b6487d42c8caf91b6ed7e8c8265364842",
+    "files": {
+      "adapter.safetensors": {
+        "size": 527992,
+        "sha256": "d0f7c01414295b5e67a9521dc25e5778865b70952bcc01dc6c1be359d67d58f8"
+      }
+    }
+  },
+  "c4": {
+    "repo": "davia1337/Fonlume-3-Context-3B",
+    "revision": "4ec48e7288c3852e629af0d9c5980e01c72780c4",
+    "files": {
+      "adapters.safetensors": {
+        "size": 1705648,
+        "sha256": "930a1ffab117f2ed8d7e26109c1c6e2c440a5211dab87201363653996de39b0c"
+      },
+      "adapter_config.json": {
+        "size": 202,
+        "sha256": "b7d88395a0fc68d77a7722d024ba5ee69cb1adf2b2635546d2c011c91468e9ee"
+      }
+    }
+  }
+}

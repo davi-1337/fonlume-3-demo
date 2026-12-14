@@ -1,0 +1,21 @@
+Fonlume 3 Demo
+Copyright 2026 Davi Antonio de Oliveira
+
+The MLX loading, LoRA application and verified lookahead routines adapt work
+from https://github.com/davi-1337/nexo-model under Apache License 2.0.
+This version adds interactive capture, projection counters, incremental
+decoding, an adapter explorer and local web controls.
+
+OpenAI Codex assisted with implementation, tests and documentation.
+The screenshots show fictional examples generated with macOS voices.
+No voice recordings or model weights are distributed in this repository.
+
+Downloaded assets retain their own licenses and notices.
+The model cards describe training data, attribution and limitations.
+
+https://huggingface.co/davia1337/Fonlume-3-Field-2B
+https://huggingface.co/davia1337/Fonlume-3-Context-3B
+https://huggingface.co/mlx-community/cohere-transcribe-2.0-6bit
+https://huggingface.co/CohereLabs/cohere-transcribe-2.0
+https://huggingface.co/Xylolabs/Nanbeige4.3-3B-MLX-4bit
+https://huggingface.co/Nanbeige/Nanbeige4.3-3B
