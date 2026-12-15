@@ -92,26 +92,34 @@
     }
   },
   "s8": {
-    "repo": "davia1337/Fonlume-3-Field-2B",
-    "revision": "733b830b6487d42c8caf91b6ed7e8c8265364842",
+    "repo": "davia1337/FonLume-4-ASR-2B",
+    "revision": "c65e2c983db64573ac3e0ee17113220c28a7d56b",
     "files": {
       "adapter.safetensors": {
-        "size": 527992,
-        "sha256": "d0f7c01414295b5e67a9521dc25e5778865b70952bcc01dc6c1be359d67d58f8"
+        "size": 33556400,
+        "sha256": "9ac89dac1cfebcf371c0707a04ee4709fd50ecf125fd71e76eccbe26901a0f34"
       }
     }
   },
   "c4": {
-    "repo": "davia1337/Fonlume-3-Context-3B",
-    "revision": "4ec48e7288c3852e629af0d9c5980e01c72780c4",
+    "repo": "davia1337/FonLume-4-Edit-3B",
+    "revision": "1e52befe835ca98b210c8d5809c940cf8db97ccc",
     "files": {
       "adapters.safetensors": {
-        "size": 1705648,
-        "sha256": "930a1ffab117f2ed8d7e26109c1c6e2c440a5211dab87201363653996de39b0c"
+        "size": 150997680,
+        "sha256": "17563af77443676912100df6887664571ba6edb48bb5cf7cc1365498d3cc1901"
       },
       "adapter_config.json": {
-        "size": 202,
-        "sha256": "b7d88395a0fc68d77a7722d024ba5ee69cb1adf2b2635546d2c011c91468e9ee"
+        "size": 212,
+        "sha256": "91d106a9a170a1933499a7d32730ad1bd38296f54dbfcb600445165fa9607ae7"
+      },
+      "router.safetensors": {
+        "size": 37012,
+        "sha256": "4f39a05a305bfb4862e6efdb1175e023d4dccba008d41ca82eaf534dabc431ba"
+      },
+      "omissions.json": {
+        "size": 811,
+        "sha256": "85fe9d6fac37ff4b7584f88da0d8a663a17b24449c1d4769b85f34c19cb5eca2"
       }
     }
   }

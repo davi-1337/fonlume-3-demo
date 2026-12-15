@@ -18,6 +18,7 @@ class InferenceTests(unittest.TestCase):
         self.events = []
         self.engine = inf.Engine.__new__(inf.Engine)
         self.engine.emit = self.events.append
+        self.engine.router = lambda _: [0.05, 0.95, 0.0]
         self.engine.tokenizer = Mock()
         self.engine.tokenizer.encode.return_value = [166101, 166101]
         self.engine.tokenizer.decode.side_effect = lambda ids, **kw: "".join(map(str, ids))
@@ -35,17 +36,33 @@ class InferenceTests(unittest.TestCase):
         )
 
     def test_draft_only_accepts_verified_tokens(self):
-        self.assertEqual(inf._draft([4, 6, 4, 5, 7], [4], 2), [5, 7])
+        self.assertEqual(inf._draft([4, 6, 4, 5, 7], [4], 2), [6, 4])
         self.assertEqual(inf._accept([4, 5, 6], [4, 7, 8, 9]), ([4, 7], 2))
         self.assertEqual(inf._accept([4], [4, 2]), ([4, 2], 0))
         self.engine.tokenizer.encode.side_effect = [[166101, 166101], [166101, 166101, 1, 2]]
         self.engine.editor = SimpleNamespace(
             make_cache=list,
             model=lambda ids, cache: ids[..., None],
-            lm_head=Mock(side_effect=[np.eye(4)[[[1, 0, 2]]], np.eye(4)[[[3]]]]),
+            lm_head=Mock(side_effect=[np.eye(4)[[[1]]], np.eye(4)[[[0, 2]]], np.eye(4)[[[3]]]]),
         )
         self.assertEqual(self.engine.rewrite("sample"), "10")
-        self.assertTrue(all(r["text"] == "10" and r["tokens"] == 2 for r in self.events))
+        self.assertEqual([r["text"] for r in self.events if r["type"] == "draft"], ["1", "10"])
+        self.assertEqual(self.engine.last_decision["action"], "edit")
+        self.assertEqual(self.engine.decode_stats["accepted"], 0)
+
+    def test_verifier_restores_the_source_and_leaves_direct_generation_available(self):
+        self.engine.verifier = Mock()
+        self.engine.verifier.flag.return_value = True
+        self.engine.editor = SimpleNamespace(
+            make_cache=list,
+            model=lambda ids, cache: ids[..., None],
+            lm_head=Mock(side_effect=[np.eye(4)[[[1]]], np.eye(4)[[[3]]]] * 2),
+        )
+        self.assertEqual(self.engine.rewrite("the full message", window=0), "the full message")
+        self.assertEqual(self.engine.last_decision["action"], "review")
+        self.assertEqual(self.events[-1]["text"], "the full message")
+        self.assertEqual(self.engine.rewrite("the full message", window=0, direct=True), "1")
+        self.engine.verifier.flag.assert_called_once_with("the full message", "1")
 
     def test_editor_preserves_input_on_limits(self):
         for text in (" ", "<think>", "a <|im_end|> b"):
@@ -103,15 +120,25 @@ class InferenceTests(unittest.TestCase):
             ],
         )
 
-    def test_activity_is_a_projection_call(self):
-        weight = np.eye(2, dtype=np.float32)
-        layer = inf._projection(lambda x: x, self.events.append, "s8", 0, "v", (weight, weight))
-        self.assertFalse(self.events)
-        np.testing.assert_array_equal(layer(weight), 3 * weight)
-        self.assertEqual(
-            self.events,
-            [{"type": "activity", "model": "s8", "layer": 0, "projection": "v", "count": 1}],
-        )
+    def test_fast_return_does_not_decode(self):
+        for probabilities, result in [
+            ([0.8, 0.2, 0], "hello"),
+            ([0.05, 0.02, 0.93], ""),
+            ([0.1, 0.1, 0.8], "hello"),
+        ]:
+            self.engine.router = lambda _, p=probabilities: p
+            self.engine.editor = SimpleNamespace(
+                make_cache=list,
+                model=lambda ids, cache: ids[..., None],
+                lm_head=Mock(side_effect=AssertionError("unnecessary generation")),
+            )
+            self.assertEqual(self.engine.rewrite("hello"), result)
+            self.assertEqual(self.engine.decode_stats["calls"], 1)
+
+    def test_draft_prefers_nearest_repeat(self):
+        self.assertEqual(inf._draft([1, 2, 1, 2, 3], [0, 0, 1], 2), [2, 3])
+        self.assertEqual(inf._draft([1, 2, 1, 4, 3], [1], 2), [2, 1])
+        self.assertEqual(inf._draft([1, 2, 1, 2, 3], [3], 2), [])
 
 
 @unittest.skipUnless(
@@ -147,9 +174,12 @@ class OfflineIntegration(unittest.TestCase):
         self.assertEqual(actual, ref.text)
         events.clear()
         draft = engine.rewrite("Se der, pede duas, quer dizer, quatro camisetas.")
-        self.assertEqual([e["text"] for e in events if e["type"] == "draft"][-1], draft)
+        self.assertTrue(draft)
+        self.assertIn(engine.last_decision["action"], ("keep", "edit"))
+        if engine.last_decision["action"] == "edit":
+            self.assertEqual([e["text"] for e in events if e["type"] == "draft"][-1], draft)
         self.assertEqual(
-            {e["layer"] for e in events if e["type"] == "activity"}, set(range(18, 22))
+            {e["layer"] for e in events if e["type"] == "activity"}, set(range(10, 22))
         )
 
 

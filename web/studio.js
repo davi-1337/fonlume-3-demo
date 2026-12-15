@@ -6,6 +6,9 @@ const $$ = (selector) => document.querySelectorAll(selector);
 const icon = (node, name) =>
   node.querySelector("use").setAttribute("href", "#" + name);
 const models = ["s8", "c4"];
+const voices = ["fonlume", "base"];
+let voice = "fonlume",
+  cancelling = 0;
 const panels = {};
 let lang = pt;
 let state = "boot",
@@ -15,10 +18,11 @@ let state = "boot",
 let atlas,
   last,
   example,
+  decision,
+  comparing = false,
   take,
   context,
-  player,
-  stamp = 0;
+  player;
 let progress = 0,
   interim = false;
 const wave = ribbon($("wave"));
@@ -38,6 +42,7 @@ for (const model of models) {
     text: find("p"),
     copy: find(".copy"),
     map: find(".map"),
+    details: find(".details"),
     ms: find(".latency"),
     weights: new WeightPanel(find("canvas"), model),
     content: "",
@@ -59,6 +64,101 @@ for (const model of models) {
   panel.map.onclick = () => openAtlas(model);
   $("panels").append(view);
 }
+panels.c4.details.replaceChildren($("tools").content.cloneNode(true));
+const voiceDetails = $("voiceDetails").content.cloneNode(true);
+panels.s8.text.before(voiceDetails.querySelector("#currentVoice"));
+panels.s8.text.after(voiceDetails.querySelector("#alternateVoice"));
+panels.s8.map.after(voiceDetails.querySelector("#baseCard"));
+for (const key of voices) $(key).onclick = () => chooseVoice(key);
+$("decision").onclick = () => openAtlas("c4", true);
+$("compareText").onclick = () => {
+  comparing = !comparing;
+  details();
+};
+
+// Highlight changed tokens in place. The clipboard always gets the untouched model string.
+const words = /[\p{L}\p{M}\p{N}]+(?:[’'-][\p{L}\p{M}\p{N}]+)*/gu;
+function wordCount(text) {
+  const count = (text.match(words) || []).length;
+  return (
+    count.toLocaleString(locale()) +
+    " " +
+    (count === 1 ? lang.word : lang.words)
+  );
+}
+
+function differences() {
+  const split = (text) => text.match(/\s+|[\p{L}\p{M}\p{N}]+|./gu) ?? [];
+  const a = split(panels.s8.content),
+    b = split(panels.c4.content);
+  const same = [new Set(), new Set()];
+  const len = Array.from(
+    { length: a.length + 1 },
+    () => new Uint16Array(b.length + 1),
+  );
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      len[i][j] =
+        a[i] === b[j]
+          ? 1 + len[i + 1][j + 1]
+          : Math.max(len[i + 1][j], len[i][j + 1]);
+  let i = 0,
+    j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      same[0].add(i++);
+      same[1].add(j++);
+    } else if (len[i + 1][j] >= len[i][j + 1]) i++;
+    else j++;
+  }
+  for (const [side, tokens] of [a, b].entries()) {
+    const target = panels[models[side]].text;
+    target.replaceChildren();
+    for (const [index, token] of tokens.entries()) {
+      if (same[side].has(index)) target.append(token);
+      else {
+        const mark = document.createElement(side ? "ins" : "del");
+        mark.textContent = token;
+        target.append(mark);
+      }
+    }
+  }
+}
+
+function details() {
+  const raw = panels.s8.content,
+    draft = panels.c4.content;
+  const compare = $("compareText"),
+    route = $("decision");
+  // The comparison table is quadratic. Never make copying or inspection wait for it.
+  const compared = Boolean(
+    raw &&
+      draft &&
+      raw !== draft &&
+      Math.max(raw.length, draft.length) <= 4096 &&
+      raw.length * draft.length <= 2_000_000,
+  );
+  const done = Boolean(last && last.ms != null && raw);
+  panels.s8.details.hidden = !done || !$("alternateVoice").hidden;
+  panels.c4.details.hidden = !done;
+  panels.s8.details.querySelector(".word-count").textContent = wordCount(raw);
+  route.disabled = !atlas?.c4.router;
+  route.querySelector("span").textContent = decision?.action
+    ? lang.decisionLabel + " · " + lang[decision.action]
+    : lang.routerTab;
+  route.title = lang.routerTab + " · " + lang.openWeights;
+  compare.hidden = !compared;
+  compare.setAttribute("aria-pressed", String(comparing));
+  compare.querySelector("span").textContent = comparing
+    ? lang.hideChanges
+    : lang.compare;
+  if (!done) return;
+  if (comparing && compared) differences();
+  else {
+    panels.s8.text.textContent = raw;
+    panels.c4.text.textContent = draft || lang.omitted;
+  }
+}
 
 function showText(model, text) {
   const p = panels[model];
@@ -79,7 +179,13 @@ function updateMaps() {
       ? meta.size.toLocaleString(locale()) + " " + lang.weights
       : "";
     view.querySelector(".layer-label").textContent = meta
-      ? meta.layers.length + " " + lang.layers + " · Q / V"
+      ? meta.layers.length +
+        " " +
+        lang.layers +
+        " · " +
+        meta.projections.join(" / ").toUpperCase() +
+        " · " +
+        (meta.kind === "dense" ? lang.dense : "LoRA")
       : "";
     view.querySelector(".count").textContent = meta
       ? p.weights.total.toLocaleString(locale()) + " " + lang.calls
@@ -98,6 +204,56 @@ function showTime(seconds) {
     "00:" + String(Math.min(35, Math.floor(seconds))).padStart(2, "0");
 }
 
+function voiceControls() {
+  const base = voice === "base",
+    other = base ? "fonlume" : "base",
+    current = last?.results[voice],
+    alternative = current && last.results[other],
+    compare = Boolean(last && available());
+  const label = (key, result) =>
+    (key === "base" ? "Cohere · " + lang.base : "FonLume 4") +
+    (result.original ? " · " + wordCount(result.original) : "");
+  const originalLanguage =
+    compare && last.language !== $("language").value
+      ? " · " +
+        $("language").querySelector('option[value="' + last.language + '"]')
+          .textContent
+      : "";
+  $("voiceTitle").textContent = compare
+    ? lang.compareVoice + originalLanguage
+    : lang.voiceTitle;
+  $("voiceHint").textContent = !compare
+    ? lang.voiceHint
+    : alternative
+      ? lang.switchVoice
+      : base
+        ? lang.tryFonlume
+        : lang.tryBase;
+  for (const key of voices) {
+    $(key).disabled = !available();
+    $(key).setAttribute("aria-pressed", String(key === voice));
+  }
+  panels.s8.map.hidden = base;
+  $("baseCard").hidden = !base;
+  $("baseCard").querySelector("span").textContent = current?.original
+    ? lang.baseInfo
+    : lang.baseIdle;
+  $("currentVoice").hidden = $("alternateVoice").hidden = !alternative;
+  $("currentVoice").textContent = alternative ? label(voice, current) : "";
+  $("alternateVoice").querySelector(".voice-label").textContent = alternative
+    ? label(other, alternative) +
+      (alternative.voice_ms != null ? " · " + alternative.voice_ms + " ms" : "")
+    : "";
+  $("alternateText").textContent = !alternative
+    ? ""
+    : !alternative.original
+      ? lang.silentVoice
+      : current?.original === alternative.original
+        ? lang.equalVoice
+        : alternative.original;
+  if (current?.type === "silent") panels.s8.text.textContent = lang.silentVoice;
+}
+
 function render() {
   const idle = available(),
     recording = state === "recording",
@@ -111,6 +267,7 @@ function render() {
   $("progress").hidden = !booting;
   $("progress").firstElementChild.style.width = progress + "%";
   $("language").disabled = !idle;
+  voiceControls();
   $("upload").disabled = $("example").disabled = !idle;
   $("record").disabled = !idle && !recording;
   $("action").textContent =
@@ -135,7 +292,7 @@ function render() {
   $("clear").disabled = !(idle && (last || notice));
   for (const m of models) {
     const p = panels[m];
-    p.map.disabled = !atlas;
+    p.map.disabled = !atlas || (m === "s8" && voice === "base");
     p.copy.disabled = !p.content || !idle;
     p.text.classList.toggle(
       "working",
@@ -153,7 +310,7 @@ function move(next, label = next) {
 
 function translate() {
   document.documentElement.lang = locale();
-  document.title = "Fonlume 3 · " + lang.title;
+  document.title = "FonLume 4 · " + lang.title;
   for (const node of $$("[data-t]")) node.textContent = lang[node.dataset.t];
   $("locale").textContent = lang === pt ? "EN" : "PT";
   $("locale").ariaLabel = lang === pt ? "English" : "Português";
@@ -174,6 +331,7 @@ function translate() {
     showText(m, p.content);
   }
   updateMaps();
+  details();
   message(notice);
   render();
 }
@@ -192,10 +350,12 @@ function stopPlayer() {
   }
 }
 
-function reset() {
-  stopPlayer();
-  last = null;
-  example = false;
+function clearOutput() {
+  if (last) last.ms = null;
+  decision = undefined;
+  $("routerResult").textContent = "";
+  $("probabilities").replaceChildren();
+  comparing = false;
   interim = false;
   for (const m of models) {
     const p = panels[m];
@@ -204,8 +364,17 @@ function reset() {
     p.weights.reset();
   }
   message("");
-  showTime(0);
   updateMaps();
+  details();
+}
+
+function reset() {
+  stopPlayer();
+  last = null;
+  example = false;
+  clearOutput();
+  showTime(0);
+  voiceControls();
 }
 
 function release() {
@@ -227,8 +396,19 @@ function release() {
 }
 
 function abort(code = "") {
-  if (take?.started) send({ type: "cancel" });
+  const fallback = take?.fallback;
+  if (take?.started && ws.readyState === WebSocket.OPEN) {
+    cancelling++;
+    send({ type: "cancel" });
+  }
   release();
+  if (fallback && last?.results[fallback]) {
+    voice = fallback;
+    clearOutput();
+    showSaved();
+    if (code) message(code);
+    return;
+  }
   reset();
   move("ready");
   message(code);
@@ -241,10 +421,11 @@ async function audio() {
   return context;
 }
 
-function begin(rate, live) {
+function begin(rate, live, language = $("language").value) {
   take.rate = rate;
+  take.language = language;
   take.started = true;
-  send({ type: "start", rate, language: $("language").value, live });
+  send({ type: "start", rate, language, live, voice });
 }
 
 function push(data) {
@@ -276,7 +457,7 @@ function finalize() {
     buffer.copyToChannel(block, 0, offset);
     offset += block.length;
   }
-  last = { buffer };
+  last = { buffer, language: take.language, results: {} };
   take.chunks = [];
   send({ type: "finish" });
   move("decoding");
@@ -415,58 +596,236 @@ async function replay() {
   step();
 }
 
-let model;
-function openAtlas(id) {
-  model = id;
-  $("layer").replaceChildren(
-    ...atlas[model].layers.map((n) => new Option(n, n)),
+function chooseVoice(next) {
+  if (!available() || next === voice) return;
+  const fallback = voice;
+  stopPlayer();
+  voice = next;
+  clearOutput();
+  if (!last) {
+    render();
+    return;
+  }
+  if (last.results[voice]) {
+    showSaved();
+    return;
+  }
+  // Use the original mono frames and language. Never reopen the microphone
+  // or fetch another synthetic example when comparing a take.
+  take = { final: true, fallback };
+  move("decoding");
+  begin(last.buffer.sampleRate, false, last.language);
+  const samples = last.buffer.getChannelData(0);
+  for (let offset = 0; offset < samples.length; offset += 16384)
+    ws.send(samples.subarray(offset, offset + 16384));
+  send({ type: "finish" });
+}
+
+function showSaved() {
+  const result = last.results[voice];
+  decision = result.decision;
+  for (const m of models) panels[m].weights.total = result.calls[m];
+  updateMaps();
+  showTime(last.buffer.duration);
+  if (result.type === "silent") {
+    move("ready");
+    message("nothing");
+    return;
+  }
+  last.ms = result.total_ms;
+  panels.s8.ms.textContent = result.voice_ms + " ms";
+  panels.c4.ms.textContent = result.edit_ms + " ms";
+  move(
+    "done",
+    example
+      ? "release"
+      : result.text === result.original
+        ? "unchanged"
+        : "done",
   );
-  $("adapter").textContent = lang[model] + " · LoRA FP32";
+  showText("s8", result.original);
+  showText("c4", result.text);
+  details();
+  for (const element of $$(".content")) element.scrollTop = 0;
+  if (result.limits?.length) message("length");
+  else if (decision?.action === "review") message("caution");
+}
+
+let model, classifier, request, dispose;
+function recordDecision(e) {
+  if (!["keep", "edit", "empty", "review"].includes(e.action)) return;
+  const scores = e.probabilities;
+  const valid =
+    Array.isArray(scores) &&
+    scores.length === 3 &&
+    scores.every((p) => Number.isFinite(p) && p >= 0 && p <= 1);
+  decision = {
+    action: e.action,
+    probabilities: valid ? scores : decision?.probabilities,
+  };
+  if ($("explorer").open && classifier) renderRouter();
+}
+
+function renderRouter() {
+  const bar = $("probabilities");
+  bar.replaceChildren();
+  const labels = atlas.c4.router.labels;
+  $("rowNames").replaceChildren(
+    ...labels.map((label) => {
+      const cell = document.createElement("span");
+      cell.textContent = lang[label];
+      return cell;
+    }),
+  );
+  $("routerResult").textContent =
+    decision?.action === "review"
+      ? lang.caution
+      : decision
+        ? lang.decisionLabel + " · " + lang[decision.action]
+        : lang.noDecision;
+  bar.hidden = !decision?.probabilities;
+  if (bar.hidden) return;
+  const formatter = new Intl.NumberFormat(locale(), {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
+  for (const [i, name] of labels.entries()) {
+    const p = decision.probabilities[i];
+    const item = document.createElement("div");
+    const text = document.createElement("span"),
+      number = document.createElement("b"),
+      meter = document.createElement("progress");
+    text.textContent = lang[name];
+    number.textContent = formatter.format(p);
+    meter.max = 1;
+    meter.value = p;
+    meter.setAttribute("aria-label", lang[name]);
+    item.toggleAttribute("data-selected", decision.action === name);
+    item.append(text, number, meter);
+    bar.append(item);
+  }
+  const note = document.createElement("small");
+  note.textContent = lang.probabilities;
+  bar.append(note);
+}
+
+function openAtlas(id, router = false) {
+  model = id;
+  const data = atlas[id];
+  $("layer").replaceChildren(...data.layers.map((n) => new Option(n, n)));
+  $("projection").replaceChildren(
+    ...data.projections.map((proj) => new Option(proj.toUpperCase(), proj)),
+  );
+  $("factorControl").hidden = data.kind !== "lora";
+  $("factor").value = "a";
+  $("routerPart").value = "weight";
+  $("components").hidden = !data.router;
+  $("explorer").dataset.model = id;
   $("explorer").showModal();
+  component(router);
+}
+
+function component(useRouter) {
+  const data = atlas[model];
+  classifier = useRouter && !!data.router;
+  $("adapterTab").setAttribute("aria-pressed", String(!classifier));
+  $("routerTab").setAttribute("aria-pressed", String(classifier));
+  $("controls").hidden = classifier;
+  $("routerPanel").hidden = !classifier;
+  $("rowNames").hidden = !classifier;
+  $("adapter").textContent =
+    lang[model] +
+    " · " +
+    (classifier
+      ? lang.routerTab +
+        " · " +
+        data.router.size.toLocaleString(locale()) +
+        " " +
+        lang.weights
+      : data.kind === "dense"
+        ? lang.dense
+        : lang.factorName);
+  if (classifier) renderRouter();
   paintMatrix();
 }
+
+function resetMatrix() {
+  request?.abort();
+  dispose?.();
+  dispose = null;
+  const canvas = $("matrix");
+  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+}
+
 async function paintMatrix() {
   if (!$("explorer").open) return;
-  const key = [
-    model,
-    $("layer").value,
-    $("projection").value,
-    $("factor").value,
-  ].join("-");
-  const info = atlas[model].matrices[key];
-  const request = ++stamp;
-  $("matrixInfo").textContent = info.name + " · " + info.shape.join(" × ");
-  $("matrixValue").textContent = "";
+  resetMatrix();
+  const data = atlas[model];
+  const key = classifier
+    ? "c4-router-" + $("routerPart").value
+    : [
+        model,
+        $("layer").value,
+        $("projection").value,
+        data.kind === "dense" ? "delta" : $("factor").value,
+      ].join("-");
+  const info = (classifier ? data.router : data).matrices[key];
+  const full =
+    info.shape.reduce((a, b) => a * b, 1) === info.grid[0] * info.grid[1];
+  $("matrixInfo").textContent = info.name;
+  $("sampleMeta").textContent =
+    info.dtype +
+    " · " +
+    info.shape.join(" × ") +
+    " · " +
+    (full ? lang.full : lang.sample + " " + info.grid.join(" × "));
+  $("matrixValue").textContent = lang.reading;
+  $("stats").replaceChildren(
+    ...["min", "rms", "max"].map((metric) => {
+      const cell = document.createElement("span"),
+        value = document.createElement("b");
+      value.textContent = info[metric].toPrecision(5);
+      cell.append(lang[metric] + " ", value);
+      return cell;
+    }),
+  );
+  const explanation = classifier
+    ? lang.routerInfo
+    : data.kind === "dense"
+      ? lang.denseInfo
+      : lang.loraInfo;
+  $("explain").textContent =
+    explanation + " " + (full ? lang.biasInfo : lang.explain);
+  const pending = (request = new AbortController());
   try {
-    const response = await fetch("/matrix/" + key);
-    if (!response.ok) throw Error();
+    const response = await fetch("/matrix/" + key, { signal: pending.signal });
+    if (!response.ok) throw Error("Missing grid");
     const values = new Float32Array(await response.arrayBuffer());
-    if (values.length !== info.shape[0] * info.shape[1]) throw Error();
-    if (stamp !== request || !$("explorer").open) return;
-    inspect($("matrix"), values, info, model, (i, j, v) => {
+    if (values.length !== info.grid[0] * info.grid[1])
+      throw Error("Unexpected grid size");
+    if (request !== pending || !$("explorer").open) return;
+    dispose = inspect($("matrix"), values, info, model, (coords, v) => {
       $("matrixValue").textContent =
-        "[" +
-        i +
-        ", " +
-        j +
-        "]  " +
-        v.toPrecision(8) +
-        "   ·   " +
-        lang.rms +
-        "  " +
-        info.rms.toPrecision(5);
+        "[" + coords.join(", ") + "]  " + v.toPrecision(9);
     });
   } catch {
-    if (stamp === request) $("matrixValue").textContent = lang.atlasError;
+    if (!pending.signal.aborted && request === pending)
+      $("matrixValue").textContent = lang.atlasError;
   }
 }
-for (const selector of $$("#controls select")) selector.onchange = paintMatrix;
-window.addEventListener("resize", () => {
-  if ($("explorer").open) paintMatrix();
-});
+
+$("adapterTab").onclick = () => component(false);
+$("routerTab").onclick = () => component(true);
+$("explorer").onclose = resetMatrix;
+for (const selector of $$("#explorer select")) selector.onchange = paintMatrix;
 
 ws.onmessage = ({ data }) => {
   const e = JSON.parse(data);
+  if (e.type === "cancelled") {
+    cancelling = Math.max(0, cancelling - 1);
+    return;
+  }
+  if (cancelling) return;
   if (e.type === "starting") return;
   if (e.type === "download") {
     progress = Math.floor((e.done / e.total) * 100);
@@ -481,6 +840,7 @@ ws.onmessage = ({ data }) => {
     atlas = e.weights;
     online = true;
     $("language").value = e.language;
+    voice = e.voice === "base" ? "base" : "fonlume";
     models.forEach((m) => panels[m].weights.set(atlas[m]));
     updateMaps();
     move("ready");
@@ -488,11 +848,13 @@ ws.onmessage = ({ data }) => {
     if (!document.querySelector("dialog[open]")) toggle();
   } else if (e.type === "error") {
     abort(e.code);
-  } else if (!take || e.type === "cancelled") {
+  } else if (!take) {
     return;
   } else if (e.type === "activity") {
-    for (const [m, layer, p, n] of e.calls)
+    for (const [m, layer, p, n] of e.calls) {
+      if (m === "s8" && voice === "base") continue;
       panels[m].weights.touch(layer, p, n);
+    }
     updateMaps();
   } else if (e.type === "preview" && state === "recording") {
     interim = true;
@@ -507,36 +869,30 @@ ws.onmessage = ({ data }) => {
     panels.s8.ms.textContent = e.ms + " ms";
     showText("s8", e.text);
     move("editing");
+  } else if (e.type === "decision") {
+    recordDecision(e);
   } else if (e.type === "draft") {
     showText("c4", e.text);
-  } else if (e.type === "result") {
-    last.ms = e.total_ms;
-    panels.s8.ms.textContent = e.voice_ms + " ms";
-    panels.c4.ms.textContent = e.edit_ms + " ms";
+  } else if (e.type === "result" || e.type === "silent") {
+    recordDecision(e);
+    last.results[voice] = {
+      ...e,
+      decision,
+      calls: { s8: panels.s8.weights.total, c4: panels.c4.weights.total },
+    };
     release();
-    move(
-      "done",
-      example ? "release" : e.text === e.original ? "unchanged" : "done",
-    );
-    showText("s8", e.original);
-    showText("c4", e.text);
-    for (const element of $$(".content")) element.scrollTop = 0;
-    if (e.limits.length) message("length");
-  } else if (e.type === "silent") {
-    release();
-    move("ready");
-    message("nothing");
-    render();
+    showSaved();
   }
 };
 ws.onclose = () => {
   online = false;
   release();
-  stopPlayer();
+  reset();
   move("dead", "disconnected");
   message("closed");
 };
 $("record").onclick = toggle;
+$("language").onchange = voiceControls;
 $("file").onchange = (e) => {
   const [file] = e.target.files;
   e.target.value = "";
@@ -552,6 +908,7 @@ $("clear").onclick = () => {
 $("locale").onclick = () => {
   lang = lang === pt ? en : pt;
   translate();
+  $("locale").blur();
 };
 $("help").onclick = () => $("guide").showModal();
 for (const dialog of $$("dialog")) {
@@ -592,7 +949,7 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("pagehide", () => {
   release();
-  stopPlayer();
+  reset();
   ws.close();
   context?.close();
 });

@@ -160,22 +160,22 @@ export function ribbon(canvas) {
   };
 }
 
-function rgb(hex) {
-  return hex.match(/../g).map((s) => parseInt(s, 16));
-}
 const tones = {
-  s8: [rgb("698afa"), rgb("c285ff")],
-  c4: [rgb("ff6caa"), rgb("ffaf71")],
+  s8: [
+    [104, 145, 255],
+    [208, 145, 255],
+  ],
+  c4: [
+    [255, 99, 162],
+    [255, 183, 103],
+  ],
 };
 function tint(model, value, rms, boost = 0) {
   const tone = tones[model][value >= 0 ? 1 : 0];
-  const a = Math.max(
-    0.08,
-    Math.min(1, 0.12 + Math.abs(value) / (Math.max(0.0000001, rms) * 2.4)),
-  );
+  const a = rms ? Math.min(1, Math.abs(value) / (rms * 2)) : 0;
   return (
     "rgb(" +
-    tone.map((c) => Math.round(18 + (c - 18) * a + boost * 70)).join(",") +
+    tone.map((c) => Math.round(23 + (c - 23) * a + boost * 68)).join(",") +
     ")"
   );
 }
@@ -199,6 +199,7 @@ export class WeightPanel {
   }
   touch(layer, proj, count) {
     this.total += count;
+    if (reduced.matches) return;
     this.hits.set(layer + proj, performance.now());
     if (!this.frame) this.frame = requestAnimationFrame(() => this.paint());
   }
@@ -207,25 +208,27 @@ export class WeightPanel {
     this.frame = null;
     const [ctx, w, h] = surface(this.canvas);
     if (!this.metrics || !w) return;
-    const { layers, matrices } = this.metrics;
+    const { layers, matrices, factors, projections } = this.metrics;
     const now = performance.now();
-    const dx = (w - 6) / 96,
-      dy = h / (layers.length * 2);
-    const gap = Math.max(0.7, Math.min(1.75, dx * 0.28));
+    const colWidth = (w - 6) / projections.length;
+    const dy = h / (layers.length * factors.length);
     let anim = false;
     for (const [i, layer] of layers.entries()) {
-      for (const [p, proj] of ["q", "v"].entries()) {
+      for (const [p, proj] of projections.entries()) {
         const hit = this.hits.get(layer + proj);
         const light =
           hit === undefined ? 0 : Math.max(0, 1 - (now - hit) / 520);
         if (light) anim = true;
-        for (const [j, factor] of ["a", "b"].entries()) {
+        for (const [j, factor] of factors.entries()) {
           const m = matrices[[this.model, layer, proj, factor].join("-")];
-          const y = (i * 2 + j) * dy;
+          const y = (i * factors.length + j) * dy;
+          const dx = colWidth / m.sample.length;
+          const gap = Math.max(0.5, Math.min(1.5, dx * 0.24));
           for (const [k, value] of m.sample.entries()) {
-            const x = (p * (w + 6)) / 2 + k * dx;
+            const x = p * (colWidth + 6) + k * dx;
             ctx.fillStyle = tint(this.model, value, m.rms, light);
-            ctx.fillRect(x, y, dx - gap, dy - (j === 1 ? 1.7 : 1));
+            const between = j === factors.length - 1 ? 1.5 : 0.5;
+            ctx.fillRect(x, y, dx - gap, Math.max(1, dy - between));
           }
         }
       }
@@ -235,55 +238,94 @@ export class WeightPanel {
   }
 }
 
-// Display every coefficient. The long axis wraps into lines, including on small screens.
+// Match the original integer coordinates in instruments._positions.
+function sourceIndex(i, size, count) {
+  return Math.floor((i * (size - 1)) / Math.max(1, count - 1));
+}
+
 export function inspect(canvas, values, matrix, model, report) {
-  const [ctx, w, h] = surface(canvas);
-  const [rows, cols] = matrix.shape;
-  const width = values.length > 8192 ? 256 : 128,
-    height = values.length / width;
-  const dx = w / width,
-    dy = h / height;
-  let selected = 0;
-  for (let i = 0; i < values.length; i++) {
-    ctx.fillStyle = tint(model, values[i], matrix.rms);
-    ctx.fillRect(
-      (i % width) * dx,
-      Math.floor(i / width) * dy,
-      dx + 0.1,
-      dy + 0.1,
-    );
+  const [height, width] = matrix.grid;
+  const [rows, cols = 1] = matrix.shape;
+  let selected = 0,
+    ctx,
+    dx,
+    dy;
+  const raster = document.createElement("canvas");
+  raster.width = width;
+  raster.height = height;
+  const rasterCtx = raster.getContext("2d");
+  for (const [i, v] of values.entries()) {
+    rasterCtx.fillStyle = tint(model, v, matrix.rms);
+    rasterCtx.fillRect(i % width, Math.floor(i / width), 1, 1);
   }
-  const background = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  function show(index) {
-    selected = Math.max(0, Math.min(index, rows * cols - 1));
-    ctx.putImageData(background, 0, 0);
+  function show(row, col) {
+    row = Math.min(height - 1, Math.max(0, row));
+    col = Math.min(width - 1, Math.max(0, col));
+    selected = row * width + col;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(raster, 0, 0, dx * width, dy * height);
+    const x = col * dx,
+      y = row * dy;
+    ctx.strokeStyle = "#ffffff70";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 1; i < height && height <= 8; i++) {
+      ctx.moveTo(0, i * dy);
+      ctx.lineTo(width * dx, i * dy);
+    }
+    if (width > 8 && height > 8) {
+      ctx.moveTo(x + dx / 2, 0);
+      ctx.lineTo(x + dx / 2, height * dy);
+      ctx.moveTo(0, y + dy / 2);
+      ctx.lineTo(width * dx, y + dy / 2);
+    }
+    ctx.stroke();
     ctx.strokeStyle = "white";
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(
-      (selected % width) * dx,
-      Math.floor(selected / width) * dy,
-      dx,
-      dy,
-    );
-    report(Math.floor(selected / cols), selected % cols, values[selected]);
+    ctx.strokeRect(x, y, dx, dy);
+    const coords = [sourceIndex(row, rows, height)];
+    if (matrix.shape.length > 1) coords.push(sourceIndex(col, cols, width));
+    report(coords, values[selected]);
   }
+  function resize() {
+    const [context, w, h] = surface(canvas);
+    if (!w || !h) return;
+    ctx = context;
+    dx = w / width;
+    dy = h / height;
+    show(Math.floor(selected / width), selected % width);
+  }
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+  resize();
   canvas.onpointermove = canvas.onpointerdown = (e) => {
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rect.left) / dx);
-    const y = Math.floor((e.clientY - rect.top) / dy);
-    if (x >= 0 && x < width && y >= 0 && y < height) show(y * width + x);
+    show(
+      Math.floor((e.clientY - rect.top) / dy),
+      Math.floor((e.clientX - rect.left) / dx),
+    );
   };
   canvas.onkeydown = (e) => {
-    const step = {
-      ArrowUp: -width,
-      ArrowDown: width,
-      ArrowRight: 1,
-      ArrowLeft: -1,
+    const move = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
     }[e.key];
-    if (step) {
+    if (move) {
       e.preventDefault();
-      show(selected + step);
+      show(
+        Math.floor(selected / width) + move[0],
+        (selected % width) + move[1],
+      );
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      if (e.key === "Home") show(0, 0);
+      else show(height - 1, width - 1);
     }
   };
-  show(0);
+  return () => {
+    observer.disconnect();
+    canvas.onpointerdown = canvas.onpointermove = canvas.onkeydown = null;
+  };
 }

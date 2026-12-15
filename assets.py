@@ -17,8 +17,8 @@ _LOCAL = MANIFEST.parent.parent / "nexo-model" / ".local" / "v2"
 SOURCES = {
     "speech": _LOCAL / "large/base",
     "editor": _LOCAL / "nanbeige/base",
-    "s8": _LOCAL / "released/fieldvoice",
-    "c4": _LOCAL / "released/context",
+    "s8": _LOCAL.parent / "v4/hub/voice",
+    "c4": _LOCAL.parent / "v4/hub/edit",
 }
 _COMMON = {
     "model.safetensors",
@@ -39,7 +39,12 @@ _ALLOWED = {
     },
     "editor": _COMMON | {"added_tokens.json", "tokenizer.model"},
     "s8": {"adapter.safetensors"},
-    "c4": {"adapters.safetensors", "adapter_config.json"},
+    "c4": {
+        "adapters.safetensors",
+        "adapter_config.json",
+        "router.safetensors",
+        "omissions.json",
+    },
 }
 _CHUNK = 2**20
 

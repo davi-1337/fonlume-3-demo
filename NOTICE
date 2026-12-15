@@ -1,20 +1,22 @@
-Fonlume 3 Demo
-Copyright 2026 Davi Antonio de Oliveira
+FonLume 4 Demo
+Copyright 2026 Davi Antonio de Oliveira, Brazil
 
-The MLX loading, LoRA application and verified lookahead routines adapt work
-from https://github.com/davi-1337/nexo-model under Apache License 2.0.
-This version adds interactive capture, projection counters, incremental
-decoding, an adapter explorer and local web controls.
+The MLX loaders, two-pass editor, source-aligned drafting, decision head and
+omission verifier adapt work from https://github.com/davi-1337/nexo-model
+under Apache License 2.0. The studio adds interactive capture, incremental
+decoding, projection counters, an adapter explorer and local comparisons.
+Source-based drafting was informed by Staruch and Graliński (2026).
+https://arxiv.org/abs/2612.01605
 
 OpenAI Codex assisted with implementation, tests and documentation.
-The screenshots show fictional examples generated with macOS voices.
-No voice recordings or model weights are distributed in this repository.
+The screenshots use fictional examples synthesized by macOS voices.
+The repository distributes neither recordings nor pretrained weights.
 
-Downloaded assets retain their own licenses and notices.
-The model cards describe training data, attribution and limitations.
+Downloaded assets retain their own licenses and notices. The model cards
+describe training sources, attribution and limitations.
 
-https://huggingface.co/davia1337/Fonlume-3-Field-2B
-https://huggingface.co/davia1337/Fonlume-3-Context-3B
+https://huggingface.co/davia1337/FonLume-4-ASR-2B
+https://huggingface.co/davia1337/FonLume-4-Edit-3B
 https://huggingface.co/mlx-community/cohere-transcribe-2.0-6bit
 https://huggingface.co/CohereLabs/cohere-transcribe-2.0
 https://huggingface.co/Xylolabs/Nanbeige4.3-3B-MLX-4bit

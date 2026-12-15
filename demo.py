@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch the on-device Fonlume 3 voice studio on an Apple Silicon Mac."""
+"""Launch the on-device FonLume 4 voice studio on an Apple Silicon Mac."""
 
 import argparse
 import os
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 def bootstrap():
     if platform.system() != "Darwin" or platform.machine() != "arm64":
-        sys.exit("Fonlume 3 usa MLX. Abra o Terminal nativo de um Mac com Apple Silicon.")
+        sys.exit("FonLume 4 usa MLX. Abra o Terminal nativo de um Mac com Apple Silicon.")
     # A plain python3 invocation can use the same locked environment as uv run.
     if Path(sys.prefix).resolve() == (ROOT / ".venv").resolve():
         return
@@ -38,14 +38,26 @@ def main():
     parser.add_argument(
         "--port", type=int, default=0, help="Local port, defaults to an available one"
     )
-    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/fonlume-3")
+    parser.add_argument("--cache", type=Path, default=Path.home() / ".cache/fonlume-4")
     parser.add_argument("--language", choices=("auto", "pt", "en"), default="auto")
     parser.add_argument(
+        "--voice",
+        choices=("fonlume", "base", "both"),
+        default="fonlume",
+        help="Experimental FonLume 4 (default), Cohere Transcribe 2.0 base, or both with --check",
+    )
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--text", help="Edit a string without microphone or server")
+    inputs.add_argument(
         "--check", type=Path, metavar="AUDIO", help="Process one local audio file and exit"
     )
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("Port must be between 0 and 65535.")
+    if args.voice == "both" and not args.check:
+        parser.error("--voice both requires --check AUDIO.")
+    if args.voice == "base" and args.text is not None:
+        parser.error("--voice selects a speech recognizer and cannot be used with --text.")
     bootstrap()
     os.environ.update(
         HF_HUB_OFFLINE="1",
@@ -60,12 +72,12 @@ def main():
     from studio import check, serve
 
     try:
-        if args.check:
+        if args.check or args.text is not None:
             check(args)
         else:
             asyncio.run(serve(args))
     except (KeyboardInterrupt, EOFError):
-        print("\nFonlume encerrado.")
+        print("\nFonLume encerrado.")
     except (OSError, ValueError, RuntimeError) as exc:
         sys.exit(str(exc))
 

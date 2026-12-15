@@ -1,4 +1,4 @@
-"""Local, single-worker MLX inference for Fonlume S8 speech and C4 editing.
+"""Local, single-worker MLX inference for FonLume 4 dictation.
 
 Activity counts are forward calls on adapted projections. They include cache
 prefill and speculative verification. Only verified text enters a draft.
@@ -11,146 +11,33 @@ from pathlib import Path
 
 import numpy as np
 
-INSTRUCTION = (
-    "Rewrite dictation into a clear, cohesive message. Cut filler and false starts. "
-    "Apply each explicit correction. Keep language, intent, facts, names, conditions "
-    "and uncertainty. Never answer. Return only the message."
-)
-BUDGET = 288
-CONTEXT = 1536
+from omissions import Verifier
+from rewrite_engine import accept as _accept
+from rewrite_engine import decide
+from rewrite_engine import draft as _draft
+from rewrite_engine import prefix as _prefix
+
+BUDGET = 2048
+CONTEXT = 4096
 WINDOW = 16
 SPEECH_TOKENS = 192
 
 
-def _draft(source, output, window):
-    if not output:
-        return source[:window]
-    for length in range(min(len(output), 8), 0, -1):
-        suffix = output[-length:]
-        for end in range(len(source), length - 1, -1):
-            if source[end - length : end] == suffix:
-                return source[end : end + window]
-    return []
-
-
-def _accept(proposal, greedy):
-    if len(greedy) != len(proposal) + 1:
-        raise ValueError("Incomplete verifier output")
-    for i, token in enumerate(proposal):
-        if token != greedy[i]:
-            return greedy[: i + 1], len(proposal) - i
-    return greedy, 0
-
-
-def _prefix(tokenizer, text):
-    if not text.strip() or any(marker in text for marker in ("<|", "<think>", "</think>")):
-        return None
-    prompt = (
-        f"<|im_start|>system\n{INSTRUCTION}<|im_end|>\n<|im_start|>user\n{text}"
-        "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    )
-    ids = tokenizer.encode(prompt, add_special_tokens=False)
-    if ids.count(166101) != 2 or len(ids) + BUDGET > CONTEXT:
-        return None
-    return ids
-
-
-def _projection(base, emit, model, layer, projection, update=None):
-    """Observe the exact projection that runs, including recurrent passes."""
-    from mlx import nn
-
-    class Observed(nn.Module):
-        def __init__(self):
-            super().__init__()
-            self.base = base
-            if update is not None:
-                self.lora_a, self.lora_b = update
-
-        def __call__(self, x):
-            result = self.base(x)
-            if update is not None:
-                # S8 uses full strength, alpha 8 and rank 4. C4 already has
-                # the scaled LoRA inside the standard mlx-lm projection.
-                delta = (x @ self.lora_a) @ self.lora_b
-                result = result + (2 * delta).astype(result.dtype)
-            emit(
-                {
-                    "type": "activity",
-                    "model": model,
-                    "layer": layer,
-                    "projection": projection,
-                    "count": 1,
-                }
-            )
-            return result
-
-    return Observed()
-
-
-def _speech(folder, adapter, emit):
-    import mlx.core as mx
-    from mlx import nn
-    from mlx_audio.stt import load
-
-    model = load(str(folder))
-    model.eval()
-    model.freeze()
-    model._frontend.config.dither = 0.0
-    state = mx.load(str(adapter / "adapter.safetensors"))
-    layers = model.model["decoder"].layers
-    if len(layers) != 8 or len(state) != 32:
-        raise ValueError("Unexpected S8 decoder or adapter layout")
-    for index, layer in enumerate(layers):
-        attention = layer.encoder_attn
-        for kind in ("q", "v"):
-            attr = f"{kind}_proj"
-            base = getattr(attention, attr)
-            if not isinstance(base, nn.QuantizedLinear) or base.bits != 6:
-                raise ValueError("Expected six-bit Cohere cross-attention")
-            key = f"model.decoder.layers.{index}.encoder_attn.{attr}"
-            a, b = state[key + ".lora_a"], state[key + ".lora_b"]
-            if a.shape != (1024, 4) or b.shape != (4, 1024):
-                raise ValueError("Unexpected S8 adapter dimensions")
-            setattr(attention, attr, _projection(base, emit, "s8", index, kind, (a, b)))
-    mx.eval(model.parameters())
-    return model
-
-
-def _editor(folder, adapter, emit):
-    from mlx_lm.tokenizer_utils import SPMStreamingDetokenizer, TokenizerWrapper
-    from mlx_lm.utils import load_adapters, load_model
-    from transformers import LlamaTokenizer
-
-    model, config = load_model(folder, trust_remote_code=False)
-    if config.get("model_type") != "nanbeige" or config["num_hidden_layers"] != 22:
-        raise ValueError("Expected Nanbeige 4.3 with 22 physical layers")
-    model = load_adapters(model, str(adapter))
-    for index in range(18, 22):
-        attention = model.model.layers[index].self_attn
-        for kind in ("q", "v"):
-            attr = f"{kind}_proj"
-            base = getattr(attention, attr)
-            if base.lora_a.shape != (3072, 8) or base.scale != 2.0:
-                raise ValueError("Unexpected C4 adapter layout")
-            setattr(attention, attr, _projection(base, emit, "c4", index, kind))
-    model.eval()
-    bpe = LlamaTokenizer.from_pretrained(folder, local_files_only=True)
-    tokenizer = TokenizerWrapper(bpe, SPMStreamingDetokenizer)
-    if tokenizer.eos_token_ids != {166101} or len(model.make_cache()) != 44:
-        raise ValueError("Unexpected Nanbeige tokenizer or recurrent cache")
-    return model, tokenizer
-
-
 class Engine:
     """Construct on the inference worker and call serially from that worker."""
+
+    verifier: Verifier | None = None
 
     def __init__(self, paths: dict[str, Path], emit: Callable[[dict], None]):
         for key in ("speech", "s8", "editor", "c4"):
             if not paths[key].is_dir():
                 raise FileNotFoundError(paths[key])
         self.emit = emit
-        self.speech = _speech(paths["speech"], paths["s8"], emit)
-        self.editor, self.tokenizer = _editor(paths["editor"], paths["c4"], emit)
+        from model_layers import editor, speech
+
+        self.verifier = Verifier.load(paths["c4"] / "omissions.json")
+        self.speech = speech(paths["speech"], paths["s8"], emit)
+        self.editor, self.tokenizer, self.router = editor(paths["editor"], paths["c4"], emit)
 
     def transcribe(self, wave, language: str) -> str:
         """Decode mono 16 kHz samples and send cumulative verbatim text."""
@@ -200,10 +87,12 @@ class Engine:
             self.emit({"type": "limit", "model": "s8"})
         return m._tokenizer.decode(tokens, skip_special_tokens=True).strip()
 
-    def rewrite(self, text: str) -> str:
-        """Use C4's greedy lookahead and publish only accepted tokens."""
+    def rewrite(self, text: str, *, window: int = WINDOW, direct: bool = False) -> str:
+        """Read the route from the last prompt state. Verify every suggested token."""
         tok = self.tokenizer
-        pending = _prefix(tok, text)
+        pending = _prefix(tok, text, CONTEXT)
+        self.last_decision = None
+        self.decode_stats = {"calls": 0, "proposed": 0, "accepted": 0, "emitted": 0}
         if pending is None:
             self.emit({"type": "limit", "model": "c4"})
             return text
@@ -211,14 +100,34 @@ class Engine:
         import mlx.core as mx
         from mlx_lm.models.cache import trim_prompt_cache
 
+        if not 0 <= window <= 64:
+            raise ValueError("Draft window must be between 0 and 64")
         model = self.editor
         cache = model.make_cache()
+        cap = min(BUDGET, max(128, len(pending) + 64), CONTEXT - len(pending))
         joined = tok.encode(tok.decode(pending) + text, add_special_tokens=False)
         source = joined[len(pending) :] if joined[: len(pending)] == pending else []
         output = []
-        while len(output) < BUDGET:
-            proposal = _draft(source, output, min(WINDOW, BUDGET - len(output) - 1))
+        probabilities = None
+
+        def decision(action):
+            self.last_decision = {"action": action, "probabilities": probabilities}
+            self.emit({"type": "decision", **self.last_decision})
+
+        while len(output) < cap:
+            proposal = (
+                _draft(source, output, min(window, cap - len(output) - 1))
+                if output and window
+                else []
+            )
             states = model.model(mx.array([pending + proposal]), cache=cache)
+            self.decode_stats["calls"] += 1
+            if not output and not direct:
+                probabilities = self.router(states[:, len(pending) - 1])
+                action = decide(probabilities)
+                decision(action)
+                if action != "edit":
+                    return text if action == "keep" else ""
             logits = model.lm_head(states[:, -(len(proposal) + 1) :])
             greedy = mx.argmax(logits, axis=-1)[0].tolist()
             keep, rewind = _accept(proposal, greedy)
@@ -227,13 +136,23 @@ class Engine:
             ended = tok.eos_token_id in keep
             accepted = keep[: keep.index(tok.eos_token_id)] if ended else keep
             output.extend(accepted)
-            draft = tok.decode(output).strip()
-            if accepted and draft and not draft.endswith("\ufffd"):
-                self.emit({"type": "draft", "text": draft, "tokens": len(output)})
+            self.decode_stats["proposed"] += len(proposal)
+            self.decode_stats["accepted"] += min(len(proposal) - rewind, len(accepted))
+            self.decode_stats["emitted"] = len(output)
+            candidate = tok.decode(output)
+            if accepted and candidate.strip() and not candidate.endswith("\ufffd"):
+                self.emit({"type": "draft", "text": candidate, "tokens": len(output)})
             if ended:
-                if not draft:
-                    self.emit({"type": "limit", "model": "c4"})
-                return draft or text
+                if direct:
+                    return candidate
+                if candidate.strip():
+                    if self.verifier and self.verifier.flag(text, candidate):
+                        decision("review")
+                        self.emit({"type": "draft", "text": text, "tokens": len(output)})
+                        return text
+                    return candidate
+                break
             pending = [keep[-1]]
+        decision("review")
         self.emit({"type": "limit", "model": "c4"})
         return text

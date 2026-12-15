@@ -1,7 +1,7 @@
 [project]
-name = "fonlume-3-demo"
-version = "1.0.0"
-description = "Local voice and writing demo for Fonlume 3 on Apple Silicon"
+name = "fonlume-4-demo"
+version = "2.0.0"
+description = "Local voice and writing demo for FonLume 4 on Apple Silicon"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "aiohttp>=3.11,<4",

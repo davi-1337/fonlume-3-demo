@@ -1,14 +1,14 @@
-# Fonlume 3
+# FonLume 4 · Voice studio
 
-Press **Enter**, speak in Portuguese or English, then press **Enter** again. Read the transcript beside the proposed edit and click either weight map to inspect the adapter as it runs.
+Press **Enter**, speak in Portuguese or English and press **Enter** again. The left panel shows what the recognizer heard. The right panel shows what the editor would send. Highlight the changes, replay the recording or run the other recognizer on exactly the same audio.
 
-![Fonlume transcribing a synthetic English sample and keeping Thursday morning after a spoken correction](docs/studio.png)
+![A synthetic English recording changes Tuesday to Thursday. The editor keeps the final choice.](docs/studio.png)
 
-[Portuguese preview](docs/estudio.png) · [Model collection](https://huggingface.co/collections/davia1337/fonlume-3-6b1f40ce71bfb89b06122bc1) · [Training and benchmarks](https://github.com/davi-1337/nexo-model)
+[Português](docs/portugues.md) · [Models and datasets](https://huggingface.co/collections/davia1337/fonlume-4-6b2096cc96a09ce3b5ced3a5) · [Paper](https://github.com/davi-1337/nexo-model/blob/main/research/fonlume4/paper.md) · [Measurements](https://github.com/davi-1337/nexo-model/tree/main/research/fonlume4/results)
 
-## Run on a Mac
+## Run on Apple Silicon
 
-Use **Apple Silicon** and [uv](https://docs.astral.sh/uv/getting-started/installation/). Install uv with `brew install uv` if needed.
+Use a Mac with an Apple Silicon chip and [uv](https://docs.astral.sh/uv/getting-started/installation/). The existing repository keeps its original URL. The current branch runs version 4.
 
 ```sh
 git clone https://github.com/davi-1337/fonlume-3-demo.git
@@ -16,30 +16,49 @@ cd fonlume-3-demo
 uv run --locked demo.py
 ```
 
-The launcher opens a local page. It checks 23 files, downloads any missing weights from Hugging Face without a login and verifies SHA-256 digests. A clean install needs **4.61 GB for models**, plus Python 3.12 and the locked packages. Files stay in `~/.cache/fonlume-3`. Verified weights in a sibling `nexo-model` checkout also work. `python3 demo.py` uses the same environment when uv is available.
+The browser opens a local page. A clean installation needs **4.80 GB for model files**, plus Python 3.12 and the locked dependencies. The launcher verifies 25 files against [immutable revisions and SHA-256 hashes](weights.json), downloading missing files from public Hugging Face repositories. No login is required. The default cache is `~/.cache/fonlume-4`. A verified sibling checkout of `nexo-model` can supply the files as well.
 
-- **Enter** starts and stops a take of up to 35 seconds. Allow the browser to use the microphone. **Esc** cancels. **Ctrl+C** in the terminal stops the server.
-- **Testar exemplo** uses the Mac's built-in synthetic voice. Choose **English** for the English example. The **EN** button changes the interface independently.
-- **Importar áudio** accepts a local clip. Play it back, compare both texts and copy the one you prefer. Clear the session to discard the take.
-- To run offline after setup, use `uv run --offline --locked demo.py --offline`.
+- Allow microphone access in the browser, choose the spoken language or Auto and record up to 35 seconds. **Esc** cancels. **Ctrl+C** in the terminal stops the server.
+- Choose **Try example** for a synthetic voice generated locally by macOS. The language menu selects speech. The **EN** or **PT** button changes the interface.
+- Click **Cohere** or **FonLume 4** to compare recognition. Both use the same samples and the same editor. A second pass over the same take avoids recording it twice.
+- Use the changes button to inspect removed words. If the editor suspects a missing passage it returns the original transcript for review. Check numbers, names, decisions and conditions before copying.
 
-## What lights up
+## No microphone required
 
-[Field S8](https://huggingface.co/davia1337/Fonlume-3-Field-2B) runs over a six-bit Cohere Transcribe 2 model. While you speak it periodically rechecks the accumulated audio. When you stop it processes the full recording. Only that transcript goes to [Context C4](https://huggingface.co/davia1337/Fonlume-3-Context-3B), a writing adapter on a four-bit Nanbeige4.3-3B base.
+```sh
+uv run --locked demo.py --text "Vamos entregar na terça, quer dizer, na quinta, com três, na verdade quatro pessoas."
+uv run --locked demo.py --check sample.wav --language en --voice both
+uv run --locked --offline demo.py --offline
+```
 
-The ribbon reacts to microphone volume. Each grid samples **48 coefficients per matrix**. Pulses count calls to the adapted query and value projections, including previews. The weights stay fixed. Open a grid and select a layer, projection and matrix to inspect all its signed FP32 values with the pointer or arrow keys.
+The first two commands print JSON. Supply your own short audio file for the second one. Use the third after installing dependencies and verifying all models. You can also select the unadapted speech model at startup with `--voice base` or print the URL with `--no-browser`. The command line mode prints recognized text to your terminal. The web studio keeps the current recording and text in memory on this Mac and serves only on `127.0.0.1`. Use **Clear session** to discard the take.
 
-In the Portuguese example S8 heard “Se tiver vaga, reserva para terça, perdão, quinta de manhã.” C4 returned “Se tiver vaga, reserva para quinta de manhã.” On the public English editing test C4 still changed 46 of 184 messages that needed no edits. Check names, dates, amounts and conditions.
+## What the experiment shows
 
-## Privacy and tests
+[ASR 2B](https://huggingface.co/davia1337/FonLume-4-ASR-2B) adds 16.78 million learned offsets to a six-bit Cohere Transcribe 2 backbone. Live previews can change. On release the studio runs recognition on the entire take and passes the final transcript to [Edit 3B](https://huggingface.co/davia1337/FonLume-4-Edit-3B). Its four-bit Nanbeige4.3-3B backbone uses the same 75.50 million key and value offsets on both passes. A 9,219-parameter decision head can keep the input, edit it or suppress it. An additional lexical verifier checks completed rewrites.
 
-The browser sends audio to Python on `127.0.0.1`. Inference uses MLX on this Mac. The web demo keeps microphone audio and text in memory, with no history or analytics. The optional `--check` command prints the result to your terminal.
+On 374 public English examples, the earlier C4 release corrected 47 of 190 flawed texts exactly and preserved 138 of 184 clean ones. The new routed model reached 66 and 163. After studying errors we added the check used here. The replay reached **64 and 164**, with 290 missing word occurrences instead of 2,229. This exploratory comparison used BF16 for the new editor. The studio uses MLX and can produce different strings. The new speech update showed no reliable improvement over its base across the tested sets. The switch makes both available. See the [breakdown and limitations](https://github.com/davi-1337/nexo-model/tree/main/lab/fonlume4/diagnostics).
+
+## Inspect the weights
+
+The ribbon reacts to sound. The two weight panels sample 48 entries per matrix, and activity counters track projection calls, including preview and verification passes. The coefficients stay fixed during inference. Click a map and choose a layer, a projection or the editor classifier. Hover or use arrow keys to read the original index and signed coefficient. The inspection grid samples at most 96 × 160 positions. The minimum, maximum and RMS use the complete matrix.
+
+![Editor offset matrix with the final row and column selected](docs/weights.png)
+
+## Tests
 
 ```sh
 uv run --locked python -m unittest discover -s tests
-uv run --locked demo.py --offline --check sample.wav --language pt
+FONLUME_TEST_CACHE="$HOME/.cache/fonlume-4" FONLUME_TEST_WAV="$PWD/sample.wav" \
+  uv run --locked python -m unittest discover -s tests
 ```
 
-Use your own short recording for the second command. To include real model parity in the suite, set `FONLUME_TEST_CACHE` to the verified cache and `FONLUME_TEST_WAV` to a short 16 kHz mono speech file.
+The optional integration test accepts a 16 kHz mono speech recording. It compares incremental decoding with the MLX recognizer and exercises real projections and the editor. For isolated browser checks, install Playwright in a temporary prefix and use a locally installed Chrome.
 
-[Apache 2.0](LICENSE) · [Credits and model terms](NOTICE) · [Pinned releases](weights.json)
+```sh
+deps=$(mktemp -d)
+npm install --prefix "$deps" playwright@1.66.0
+NODE_PATH="$deps/node_modules" node tests/test_studio.mjs
+```
+
+[Apache 2.0](LICENSE) · [Credits and model terms](NOTICE) · [Previous demo](https://github.com/davi-1337/fonlume-3-demo/tree/01f35f5)

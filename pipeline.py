@@ -20,6 +20,7 @@ from instruments import Atlas
 RATE = 16_000
 SECONDS = 35
 LANGUAGES = ("pt", "en", "auto")
+VOICES = ("fonlume", "base")
 
 
 def mono16(wave: np.ndarray, rate: int) -> np.ndarray:
@@ -71,8 +72,18 @@ class Runtime:
         self.report = report
         try:
             if action == "voice":
+                voice = args[3] if len(args) > 3 else "fonlume"
+                if voice not in VOICES:
+                    raise ValueError("Invalid speech recognizer")
                 samples = mono16(args[0], args[1])
-                return self.engine.transcribe(samples, args[2]) if audible(samples) else ""
+                if not audible(samples):
+                    return ""
+                if voice == "base":
+                    from model_layers import base_voice
+
+                    with base_voice():
+                        return self.engine.transcribe(samples, args[2])
+                return self.engine.transcribe(samples, args[2])
             return self.engine.rewrite(args[0])
         finally:
             self.report = lambda event: None
@@ -85,9 +96,12 @@ class Runtime:
 class Take:
     """A single dictation with at most one pending preview and one final decode."""
 
-    def __init__(self, runtime, send, rate, language, live):
+    def __init__(self, runtime, send, rate, language, live, voice="fonlume"):
         if type(rate) is not int or not 8_000 <= rate <= 192_000 or language not in LANGUAGES:
             raise ValueError("Bad recording format")
+        if voice not in VOICES:
+            raise ValueError("Invalid speech recognizer")
+        self.voice = voice
         self.runtime, self.send = runtime, send
         self.loop = asyncio.get_running_loop()
         self.rate, self.language, self.live = rate, language, live
@@ -142,6 +156,8 @@ class Take:
             if not self.cancelled and not self.runtime.stopping.is_set():
                 self.loop.call_soon_threadsafe(self._events, event, provisional)
 
+        if action == "voice" and self.voice == "base":
+            args = (*args, self.voice)
         return await self.loop.run_in_executor(
             self.runtime.pool, self.runtime.run, emit, action, *args
         )
