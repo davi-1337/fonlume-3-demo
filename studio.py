@@ -15,7 +15,7 @@ from time import perf_counter
 import soundfile as sf
 from aiohttp import WSMsgType, web
 
-from pipeline import SECONDS, Runtime, Take
+from pipeline import SECONDS, VOICES, Runtime, Take
 
 WEB = Path(__file__).resolve().with_name("web")
 SAMPLES = {
@@ -26,37 +26,48 @@ SAMPLES = {
 
 def check(args):
     """Explicit CLI smoke test. The interactive server never logs a transcript."""
-    with sf.SoundFile(args.check) as f:
-        if not 0 < len(f) <= f.samplerate * SECONDS or f.channels > 8:
-            raise ValueError("Use a clip up to 35 seconds with no more than eight channels.")
-        wave = f.read(dtype="float32", always_2d=True).mean(axis=1)
-        rate = f.samplerate
+    if args.check:
+        with sf.SoundFile(args.check) as f:
+            if not 0 < len(f) <= f.samplerate * SECONDS or f.channels > 8:
+                raise ValueError(
+                    "Use a clip up to 35 seconds with no more than eight channels."
+                )
+            wave = f.read(dtype="float32", always_2d=True).mean(axis=1)
+            rate = f.samplerate
     runtime = Runtime()
-    calls = {"s8": 0, "c4": 0}
+    voice = getattr(args, "voice", "fonlume")
 
-    def report(event):
-        if event["type"] == "activity":
-            calls[event["model"]] += event["count"]
+    def evaluate(selected):
+        calls = {"s8": 0, "c4": 0}
 
-    try:
-        runtime.load(args.cache, args.offline, lambda e: None)
+        def report(event):
+            if event["type"] == "activity":
+                calls[event["model"]] += event["count"]
+
+        option = ("base",) if selected == "base" else ()
         start = perf_counter()
-        text = runtime.run(report, "voice", wave, rate, args.language)
+        text = (
+            runtime.run(report, "voice", wave, rate, args.language, *option)
+            if args.check
+            else args.text
+        )
         middle = perf_counter()
         draft = runtime.run(report, "edit", text) if text else ""
         end = perf_counter()
-        print(
-            json.dumps(
-                {
-                    "transcript": text,
-                    "suggestion": draft,
-                    "voice_ms": round((middle - start) * 1000),
-                    "edit_ms": round((end - middle) * 1000),
-                    "calls": calls,
-                },
-                ensure_ascii=False,
-            )
-        )
+        return {
+            "transcript": text,
+            "suggestion": draft,
+            "voice_ms": round((middle - start) * 1000),
+            "edit_ms": round((end - middle) * 1000),
+            "calls": calls,
+            "decision": runtime.engine.last_decision if text else None,
+            "verification": runtime.engine.decode_stats if text else None,
+        }
+
+    try:
+        runtime.load(args.cache, args.offline, lambda e: None)
+        result = {key: evaluate(key) for key in VOICES} if voice == "both" else evaluate(voice)
+        print(json.dumps(result, ensure_ascii=False))
     finally:
         runtime.close()
 
@@ -138,6 +149,7 @@ class Studio:
                     "type": "ready",
                     "weights": self.runtime.atlas.overview,
                     "language": self.args.language,
+                    "voice": getattr(self.args, "voice", "fonlume"),
                 }
             )
         except (
@@ -224,6 +236,7 @@ class Studio:
                             event.get("rate"),
                             event.get("language"),
                             event.get("live") is True,
+                            event.get("voice", self.state.get("voice", "fonlume")),
                         )
                         self.runtime.owner = take
                         send({"type": "started"})
@@ -308,7 +321,7 @@ async def serve(args):
         port = runner.addresses[0][1]
         studio.address = f"127.0.0.1:{port}"
         url = "http://" + studio.address
-        print(f"Fonlume 3 · {url}", flush=True)
+        print(f"FonLume 4 · {url}", flush=True)
         loop = asyncio.get_running_loop()
         if sys.stdin.isatty():
             loop.add_reader(sys.stdin, studio.terminal)
