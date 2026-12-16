@@ -61,4 +61,10 @@ npm install --prefix "$deps" playwright@1.66.0
 NODE_PATH="$deps/node_modules" node tests/test_studio.mjs
 ```
 
+With the verified weights and the macOS Luciana voice installed, run the optional end-to-end test from the same shell. It launches the local server, feeds synthetic Portuguese through the browser's recording graph, waits for a preview and a final draft, compares both recognizers and cancels and restarts twice. It never opens a physical microphone.
+
+```sh
+NODE_PATH="$deps/node_modules" node tests/test_offline.mjs
+```
+
 [Apache 2.0](LICENSE) · [Credits and model terms](NOTICE) · [Previous demo](https://github.com/davi-1337/fonlume-3-demo/tree/01f35f5)
